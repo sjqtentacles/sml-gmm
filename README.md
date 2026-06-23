@@ -1,0 +1,92 @@
+# sml-gmm
+
+[![CI](https://github.com/sjqtentacles/sml-gmm/actions/workflows/ci.yml/badge.svg)](https://github.com/sjqtentacles/sml-gmm/actions/workflows/ci.yml)
+
+Gaussian Mixture Model (GMM) fitting via the Expectation-Maximization (EM)
+algorithm for Standard ML. Fits k-component 1D Gaussian mixtures to data.
+
+## Algorithm
+
+`em data k` runs full EM until convergence or 200 iterations:
+
+- **Init**: split data into k equal chunks; use chunk means as initial µ,
+  chunk variances as initial σ², equal weights.
+- **E-step**: compute per-point responsibilities r[i][j] = P(z=j | x[i]).
+- **M-step**: update µ[j], σ²[j], π[j] from the weighted data.
+- **Convergence**: stop when max |µ_new − µ_old| < 1e-7.
+
+## API sketch
+
+```sml
+(* Bimodal data: 10 points near 0.0 and 10 points near 5.0 *)
+val data = [~0.1, 0.2, ~0.3, 0.1, 0.0, 0.15, ~0.2, 0.05, ~0.05, 0.1,
+             4.9,  5.1,  4.8, 5.2, 5.0, 4.95,  5.05, 4.9,  5.1,   5.0]
+
+val model : Gmm.model = Gmm.em data 2
+
+val { means, weights, vars } = model
+(* means   ≈ [0.0, 5.0]    (order may vary) *)
+(* weights ≈ [0.5, 0.5]                     *)
+(* vars    > [0.0, 0.0]    (positive)       *)
+```
+
+## Types
+
+```sml
+type model = { means   : real list
+             , weights : real list   (* sum to 1.0 *)
+             , vars    : real list   (* variances, > 0 *)
+             }
+```
+
+## Known limitations
+
+- **1D only**: the implementation models univariate Gaussians; 2D/multivariate
+  GMMs with full covariance matrices are not supported.
+- **Convergence not guaranteed**: EM can converge to local optima. The quality
+  of the result depends on the initialization; well-separated clusters converge
+  reliably with the chunk-mean initialization.
+- **Degenerate components**: if a component captures zero points its variance is
+  floored to a small constant (1e-6) to avoid division by zero; the component
+  weight approaches zero over subsequent iterations.
+- **k must be ≤ data size**: requesting more components than data points will
+  produce degenerate results.
+
+## Installing with smlpkg
+
+```sh
+smlpkg add github.com/sjqtentacles/sml-gmm
+smlpkg sync
+```
+
+Reference from your `.mlb`:
+
+```
+lib/github.com/sjqtentacles/sml-gmm/gmm.mlb
+```
+
+## Building and testing
+
+```sh
+make test        # MLton
+make test-poly   # Poly/ML
+make all-tests   # both
+make clean
+```
+
+## Project layout
+
+```
+sml.pkg
+Makefile
+lib/github.com/sjqtentacles/sml-gmm/
+  gmm.sig     GMM signature
+  gmm.sml     EM algorithm (E-step + M-step + convergence loop)
+  gmm.mlb
+test/
+  test.sml    bimodal recovery test (means within 0.5 of 0.0 and 5.0)
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
