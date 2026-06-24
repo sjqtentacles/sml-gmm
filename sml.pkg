@@ -1,4 +1,6 @@
 package github.com/sjqtentacles/sml-gmm
 
 require {
+  github.com/sjqtentacles/sml-distrib
+  github.com/sjqtentacles/sml-matrix
 }
