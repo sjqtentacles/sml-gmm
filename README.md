@@ -15,6 +15,14 @@ algorithm for Standard ML. Fits k-component 1D Gaussian mixtures to data.
 - **M-step**: update µ[j], σ²[j], π[j] from the weighted data.
 - **Convergence**: stop when max |µ_new − µ_old| < 1e-7.
 
+`emKmeansPP data k seed` runs the same EM but seeds the means with **k-means++**
+(first centre uniform, each subsequent centre drawn ∝ squared distance to the
+nearest chosen centre) using a small deterministic LCG keyed by `seed`, so a
+fixed seed always produces the same fit. `emBest data k restarts` runs the
+chunk-init fit plus `restarts-1` k-means++ fits (seeds `1..restarts-1`) and
+keeps the model with the highest log-likelihood, which makes recovery far more
+robust to bad initialisations.
+
 ## API sketch
 
 ```sml
@@ -22,12 +30,34 @@ algorithm for Standard ML. Fits k-component 1D Gaussian mixtures to data.
 val data = [~0.1, 0.2, ~0.3, 0.1, 0.0, 0.15, ~0.2, 0.05, ~0.05, 0.1,
              4.9,  5.1,  4.8, 5.2, 5.0, 4.95,  5.05, 4.9,  5.1,   5.0]
 
-val model : Gmm.model = Gmm.em data 2
+val model : Gmm.model = Gmm.em data 2          (* equal-chunk init *)
+val model = Gmm.emKmeansPP data 2 7            (* k-means++ init, seed 7 *)
+val model = Gmm.emBest data 2 4                (* best of 4 restarts *)
 
 val { means, weights, vars } = model
 (* means   ≈ [0.0, 5.0]    (order may vary) *)
-(* weights ≈ [0.5, 0.5]                     *)
-(* vars    > [0.0, 0.0]    (positive)       *)
+
+(* Density, posteriors, hard assignment *)
+val p   = Gmm.gaussianPdf (0.0, 0.0, 1.0)      (* ≈ 0.3989 *)
+val rs  = Gmm.responsibilities model 0.0       (* P(comp | x), sums to 1 *)
+val c   = Gmm.predict model 5.5                (* most-probable component idx *)
+
+(* Model selection *)
+val ll  = Gmm.logLikelihood model data         (* total log-likelihood *)
+val s   = Gmm.bic model data                   (* lower is better *)
+```
+
+## API
+
+```sml
+val gaussianPdf      : real * real * real -> real      (* (x, mu, var) *)
+val em               : real list -> int -> model       (* chunk init *)
+val emKmeansPP       : real list -> int -> int -> model (* data, k, seed *)
+val emBest           : real list -> int -> int -> model (* data, k, restarts *)
+val logLikelihood    : model -> real list -> real
+val bic              : model -> real list -> real       (* -2 logL + (3k-1) log n *)
+val responsibilities : model -> real -> real list       (* sums to 1 *)
+val predict          : model -> real -> int             (* argmax component *)
 ```
 
 ## Types
@@ -43,12 +73,14 @@ type model = { means   : real list
 
 - **1D only**: the implementation models univariate Gaussians; 2D/multivariate
   GMMs with full covariance matrices are not supported.
-- **Convergence not guaranteed**: EM can converge to local optima. The quality
-  of the result depends on the initialization; well-separated clusters converge
-  reliably with the chunk-mean initialization.
+- **Convergence not guaranteed**: EM can converge to local optima. `emBest`
+  mitigates this via multi-restart; for hard cases increase `restarts`.
+- **Deterministic RNG**: k-means++ uses a tiny built-in LCG (not crypto-grade)
+  so results are reproducible per seed but not statistically high-quality
+  randomness.
 - **Degenerate components**: if a component captures zero points its variance is
-  floored to a small constant (1e-6) to avoid division by zero; the component
-  weight approaches zero over subsequent iterations.
+  floored to a small constant to avoid division by zero; the component weight
+  approaches zero over subsequent iterations.
 - **k must be ≤ data size**: requesting more components than data points will
   produce degenerate results.
 

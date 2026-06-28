@@ -29,4 +29,44 @@ fun run () = let
   (* Means must stay separated and correctly ordered (low component first). *)
   val () = check "clusters separated and ordered"
                  (List.nth (ms, 1) - List.nth (ms, 0) > 3.0)
+
+  (* --- gaussianPdf --- *)
+  val () = section "gaussianPdf"
+  (* Peak of N(x;0,1) is 1/sqrt(2 pi) ~ 0.39894 at x = mu *)
+  val () = checkRealTol 1E~5 "pdf at mean" (0.3989422804, G.gaussianPdf (0.0, 0.0, 1.0))
+  val () = check "pdf decreases away from mean"
+                 (G.gaussianPdf (1.0, 0.0, 1.0) < G.gaussianPdf (0.0, 0.0, 1.0))
+
+  (* --- responsibilities / predict --- *)
+  val () = section "responsibilities / predict"
+  val rLow  = G.responsibilities m 0.0
+  val rHigh = G.responsibilities m 5.5
+  val () = checkRealTol 1E~6 "responsibilities sum to 1 (low)"  (1.0, List.foldl op+ 0.0 rLow)
+  val () = checkRealTol 1E~6 "responsibilities sum to 1 (high)" (1.0, List.foldl op+ 0.0 rHigh)
+  val () = checkInt "predict low point -> comp 0"  (0, G.predict m 0.0)
+  val () = checkInt "predict high point -> comp 1" (1, G.predict m 5.5)
+
+  (* --- logLikelihood / bic --- *)
+  val () = section "logLikelihood / bic"
+  val ll = G.logLikelihood m data
+  val () = check "logLikelihood finite and negative" (Real.isFinite ll andalso ll < 0.0)
+  (* A 2-component fit of clearly bimodal data should beat a 1-component fit on BIC *)
+  val m1 = G.em data 1
+  val () = check "bic prefers k=2 over k=1" (G.bic m data < G.bic m1 data)
+
+  (* --- emKmeansPP / emBest --- *)
+  val () = section "emKmeansPP / emBest"
+  val mpp = G.emKmeansPP data 2 7
+  val mppMeans = #means mpp
+  val lowPP  = Real.min (List.nth (mppMeans, 0), List.nth (mppMeans, 1))
+  val highPP = Real.max (List.nth (mppMeans, 0), List.nth (mppMeans, 1))
+  val () = checkRealTol 0.6 "kmeans++ low mean"  (0.0, lowPP)
+  val () = checkRealTol 0.6 "kmeans++ high mean" (5.0, highPP)
+  (* Determinism: same seed -> same fit *)
+  val mpp2 = G.emKmeansPP data 2 7
+  val () = checkRealTol 1E~12 "kmeans++ deterministic"
+                 (List.nth (#means mpp, 0), List.nth (#means mpp2, 0))
+  val mb = G.emBest data 2 4
+  val () = check "emBest >= chunk-init logLikelihood"
+                 (G.logLikelihood mb data >= G.logLikelihood m data - 1E~6)
 in Harness.run () end end
