@@ -84,6 +84,27 @@ type model = { means   : real list
 - **k must be ≤ data size**: requesting more components than data points will
   produce degenerate results.
 
+## Example
+
+`make example` builds and runs [`examples/demo.sml`](examples/demo.sml), which
+fits a 1-D Gaussian mixture to three well-separated clusters with equal-chunk
+EM, seeded k-means++ EM, and a multi-restart search, then queries the fitted
+model's responsibilities and predictions (output is byte-identical under
+MLton and Poly/ML):
+
+```
+GMM demo
+em (equal-chunk init)   : means=[1.000,5.080,10.000] weights=[0.385,0.385,0.231] vars=[0.020,0.030,0.007]
+  logLikelihood = ~6.3044, bic = 33.1283
+emKmeansPP (seed 42)    : means=[1.000,5.080,10.000] weights=[0.385,0.385,0.231] vars=[0.020,0.030,0.007]
+emBest (4 restarts)     : means=[1.000,10.000,5.080] weights=[0.385,0.231,0.385] vars=[0.020,0.007,0.030]
+  logLikelihood = ~6.3044, bic = 33.1283
+responsibilities m3 at x=5.0 = [0.0000,0.0000,1.0000]
+predict m3 x=1.0  -> component 0
+predict m3 x=10.0 -> component 1
+gaussianPdf(0.0; mu=0.0, var=1.0) = 0.398942
+```
+
 ## Installing with smlpkg
 
 ```sh
