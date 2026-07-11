@@ -83,15 +83,18 @@ struct
       val weights0 = List.tabulate (k, fn _ => 1.0 / real k)
     in emFrom data k (means0, vars0, weights0) end
 
-  (* A tiny deterministic LCG producing reals in [0,1). *)
+  (* A tiny deterministic LCG producing reals in [0,1). Word32 explicitly:
+     the default Word is 32-bit under MLton but 63-bit under Poly/ML, which
+     would make the multiply/mask below wrap differently and produce a
+     different sequence (and different EM clustering) per compiler. *)
   fun mkRng seed =
-    let val state = ref (Word.fromInt (seed + 1))
+    let val state = ref (Word32.fromInt (seed + 1))
     in fn () =>
-         let val s = Word.* (!state, 0w1103515245)
-             val s = Word.+ (s, 0w12345)
-             val s = Word.andb (s, 0wx7FFFFFFF)
+         let val s = Word32.* (!state, 0w1103515245)
+             val s = Word32.+ (s, 0w12345)
+             val s = Word32.andb (s, 0wx7FFFFFFF)
              val () = state := s
-         in real (Word.toInt s) / 2147483648.0 end
+         in real (Word32.toInt s) / 2147483648.0 end
     end
 
   (* k-means++ seeding of the means: first centre uniformly at random, each
