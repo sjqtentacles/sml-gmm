@@ -79,8 +79,8 @@ struct
       else nearestOnly m x
     end
 
-  (* The population variance of the data, which sets the scale for the initial
-     variances, the variance floor and the stopping test. Constant data has no
+  (* The population variance of the data, which sets the scale for the variance
+     floor and the stopping test. Constant data has no
      scale, so it gets 1.0. *)
   fun dataVariance data =
     let
@@ -96,8 +96,11 @@ struct
     end
 
   (* EM iteration shared by all initialisers: given starting means, run E/M
-     steps to convergence. Every constant is relative to the data variance, so
-     rescaling the data rescales the fit. *)
+     steps to convergence. Every component starts with the mean squared distance
+     from a point to its nearest starting mean as its variance. (The variance of
+     all the data is much wider when the clusters are separated: EM is then slow
+     to leave the start and more often ends in a worse optimum.) Every constant
+     is relative to the data, so rescaling the data rescales the fit. *)
   fun emFrom data k means0 =
     let
       val n = List.length data
@@ -105,6 +108,11 @@ struct
       val scale = dataVariance data
       val sd = Math.sqrt scale
       val minVar = 1E~9 * scale
+      fun nearestD2 x =
+        List.foldl (fn (c, acc) => Real.min (acc, (x - c) * (x - c)))
+                   Real.posInf means0
+      val var0 = Real.max (minVar,
+                   List.foldl (fn (x, s) => s + nearestD2 x) 0.0 data / real n)
 
       fun emStep (m as { means, weights = _, vars } : model) =
         let
@@ -154,7 +162,7 @@ struct
     in
       iterate { means = means0
               , weights = List.tabulate (k, fn _ => 1.0 / real k)
-              , vars = List.tabulate (k, fn _ => scale) } 0
+              , vars = List.tabulate (k, fn _ => var0) } 0
     end
 
   fun sortReals (xs : real list) =

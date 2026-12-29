@@ -10,7 +10,8 @@ algorithm for Standard ML. Fits k-component 1D Gaussian mixtures to data.
 `em data k` runs full EM until convergence or 200 iterations:
 
 - **Init**: split the sorted data into k near-equal chunks; use chunk means as
-  initial µ, the variance of all the data as initial σ², equal weights.
+  initial µ, the mean squared distance to the nearest µ as initial σ², equal
+  weights.
 - **E-step**: compute per-point responsibilities r[i][j] = P(z=j | x[i]).
 - **M-step**: update µ[j], σ²[j], π[j] from the weighted data.
 - **Convergence**: stop when the summed change of µ, σ² and π in one step,

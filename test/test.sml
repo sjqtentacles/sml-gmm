@@ -101,6 +101,18 @@ fun run () = let
   val () = checkList 1E~6 "k = n is allowed"
              ([1.0, 2.0], #means (G.em [2.0, 1.0] 2))
 
+  (* --- overlapping clusters: a too wide start ends in a worse optimum --- *)
+  val () = section "quality of the fit on overlapping clusters"
+  fun checkFit k expected xs =
+    checkRealTol 0.01 ("logLikelihood, k = " ^ Int.toString k)
+      (expected, G.logLikelihood (G.em xs k) xs)
+  val () = checkFit 3 ~39.662
+             [2.0,3.0,3.0,5.0,9.0,10.0,11.0,18.0,24.0,26.0,34.0,39.0]
+  val () = checkFit 3 ~39.246
+             [3.0,7.0,15.0,16.0,16.0,18.0,18.0,24.0,27.0,31.0,35.0,36.0]
+  val () = checkFit 4 ~39.613
+             [4.0,6.0,9.0,11.0,13.0,16.0,19.0,27.0,28.0,29.0,32.0,36.0]
+
   (* --- points where every density underflows to 0 --- *)
   val () = section "points far from every component"
   val far = { means = [0.0, 5.0], weights = [0.5, 0.5], vars = [0.1, 0.1] }
