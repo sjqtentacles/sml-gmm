@@ -9,11 +9,17 @@ algorithm for Standard ML. Fits k-component 1D Gaussian mixtures to data.
 
 `em data k` runs full EM until convergence or 200 iterations:
 
-- **Init**: split data into k equal chunks; use chunk means as initial µ,
-  chunk variances as initial σ², equal weights.
+- **Init**: split the sorted data into k near-equal chunks; use chunk means as
+  initial µ, the mean squared distance to the nearest µ as initial σ², equal
+  weights.
 - **E-step**: compute per-point responsibilities r[i][j] = P(z=j | x[i]).
 - **M-step**: update µ[j], σ²[j], π[j] from the weighted data.
-- **Convergence**: stop when max |µ_new − µ_old| < 1e-7.
+- **Convergence**: stop when the summed change of µ, σ² and π in one step,
+  with µ and σ² measured relative to the standard deviation and variance of the
+  data, is < 1e-7.
+
+Densities are combined in the log domain and every tolerance is relative to the
+spread of the data, so the fit does not depend on the data's order or unit.
 
 `emKmeansPP data k seed` runs the same EM but seeds the means with **k-means++**
 (first centre uniform, each subsequent centre drawn ∝ squared distance to the
@@ -50,6 +56,7 @@ val s   = Gmm.bic model data                   (* lower is better *)
 ## API
 
 ```sml
+exception Invalid of string                            (* bad data or k *)
 val gaussianPdf      : real * real * real -> real      (* (x, mu, var) *)
 val em               : real list -> int -> model       (* chunk init *)
 val emKmeansPP       : real list -> int -> int -> model (* data, k, seed *)
@@ -78,11 +85,11 @@ type model = { means   : real list
 - **Deterministic RNG**: k-means++ uses a tiny built-in LCG (not crypto-grade)
   so results are reproducible per seed but not statistically high-quality
   randomness.
-- **Degenerate components**: if a component captures zero points its variance is
-  floored to a small constant to avoid division by zero; the component weight
-  approaches zero over subsequent iterations.
-- **k must be ≤ data size**: requesting more components than data points will
-  produce degenerate results.
+- **Degenerate components**: variances are floored at 1e-9 times the variance of
+  the data. A component that captures no points keeps its last mean and variance
+  and gets weight ~0.
+- **1 ≤ k ≤ data size**: any other k raises `Gmm.Invalid`, as do empty data and
+  NaN or infinite points.
 
 ## Example
 

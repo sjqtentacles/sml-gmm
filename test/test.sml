@@ -69,4 +69,84 @@ fun run () = let
   val mb = G.emBest data 2 4
   val () = check "emBest >= chunk-init logLikelihood"
                  (G.logLikelihood mb data >= G.logLikelihood m data - 1E~6)
+  (* --- fits do not depend on the unit or the order of the data --- *)
+  val () = section "scale and order invariance"
+  fun checkList tol name (expected, actual) =
+    check name (List.length expected = List.length actual
+                andalso ListPair.all (fn (a, b) => Real.abs (a - b) <= tol)
+                          (expected, actual))
+  fun checkScaled c =
+    let
+      val name = " (data x " ^ Real.fmt (StringCvt.FIX (SOME 2)) c ^ ")"
+      val m = G.em (List.map (fn x => c * x) data) 2
+    in
+      checkList 1E~6 ("means" ^ name)
+        ([0.45, 5.45], List.map (fn x => x / c) (#means m));
+      checkList 1E~6 ("weights" ^ name) ([0.5, 0.5], #weights m);
+      checkList 1E~6 ("vars" ^ name)
+        ([0.0825, 0.0825], List.map (fn x => x / (c * c)) (#vars m))
+    end
+  val () = List.app checkScaled [1.0, 0.01, 100.0, 1000.0]
+  val small = List.map (fn x => 0.01 * x) data
+  val () = checkRealTol 0.01 "logLikelihood (data x 0.01)"
+             (74.81, G.logLikelihood (G.em small 2) small)
+  val () = checkList 1E~6 "unsorted data is separated"
+             ([0.0, 10.0], #means (G.em [0.0, 10.0, 10.0, 0.0] 2))
+  val () = checkList 1E~6 "reversed data gives the same means"
+             (#means m, #means (G.em (List.rev data) 2))
+  val () = checkList 1E~18 "variance of small-unit data is not floored"
+             ([1.25E~12], #vars (G.em [0.0, 1E~6, 2E~6, 3E~6] 1))
+  val () = checkList 1E~6 "constant data keeps its mean"
+             ([3.0, 3.0], #means (G.em [3.0, 3.0, 3.0] 2))
+  val () = checkList 1E~6 "k = n is allowed"
+             ([1.0, 2.0], #means (G.em [2.0, 1.0] 2))
+
+  (* --- overlapping clusters: a too wide start ends in a worse optimum --- *)
+  val () = section "quality of the fit on overlapping clusters"
+  fun checkFit k expected xs =
+    checkRealTol 0.01 ("logLikelihood, k = " ^ Int.toString k)
+      (expected, G.logLikelihood (G.em xs k) xs)
+  val () = checkFit 3 ~39.662
+             [2.0,3.0,3.0,5.0,9.0,10.0,11.0,18.0,24.0,26.0,34.0,39.0]
+  val () = checkFit 3 ~39.246
+             [3.0,7.0,15.0,16.0,16.0,18.0,18.0,24.0,27.0,31.0,35.0,36.0]
+  val () = checkFit 4 ~39.613
+             [4.0,6.0,9.0,11.0,13.0,16.0,19.0,27.0,28.0,29.0,32.0,36.0]
+
+  (* --- points where every density underflows to 0 --- *)
+  val () = section "points far from every component"
+  val far = { means = [0.0, 5.0], weights = [0.5, 0.5], vars = [0.1, 0.1] }
+  val () = checkList 1E~9 "responsibilities at 20" ([0.0, 1.0], G.responsibilities far 20.0)
+  val () = checkInt "predict at 20" (1, G.predict far 20.0)
+  (* ln 0.5 - (15^2/0.1 + ln (2 pi 0.1)) / 2 *)
+  val () = checkRealTol 1E~6 "logLikelihood at 20"
+             (Math.ln 0.5 - 0.5 * (2250.0 + Math.ln (0.2 * Math.pi)),
+              G.logLikelihood far [20.0])
+  val () = checkRealTol 1E~9 "responsibilities sum to 1 at 1E200"
+             (1.0, List.foldl op+ 0.0 (G.responsibilities far 1E200))
+
+  (* --- argument validation --- *)
+  val () = section "invalid arguments"
+  fun invalid name f =
+    check name ((ignore (f ()); false) handle G.Invalid _ => true | _ => false)
+  val nan = Real.posInf - Real.posInf
+  val () = invalid "em, k = 0" (fn () => G.em data 0)
+  val () = invalid "em, k > n" (fn () => G.em [1.0, 2.0] 4)
+  val () = invalid "em, k = n + 1" (fn () => G.em [1.0, 2.0] 3)
+  val () = invalid "em, no data" (fn () => G.em [] 1)
+  val () = invalid "em, NaN" (fn () => G.em [1.0, nan] 1)
+  val () = invalid "em, infinity" (fn () => G.em [1.0, Real.posInf] 1)
+  val () = invalid "em, variance overflows" (fn () => G.em [~1E200, 1E200] 1)
+  val () = invalid "emKmeansPP, k = 0" (fn () => G.emKmeansPP [1.0, 2.0] 0 1)
+  val () = invalid "emKmeansPP, k > n" (fn () => G.emKmeansPP [1.0, 2.0] 3 1)
+  val () = invalid "emKmeansPP, no data" (fn () => G.emKmeansPP [] 1 1)
+  val () = invalid "emBest, k = 0" (fn () => G.emBest data 0 3)
+  val () = invalid "logLikelihood, NaN" (fn () => G.logLikelihood far [nan])
+  val () = invalid "responsibilities, NaN" (fn () => G.responsibilities far nan)
+  val () = invalid "predict, NaN" (fn () => G.predict far nan)
+
+  (* seed + 1 does not fit in a 32-bit int *)
+  val () = section "largest 32-bit seed"
+  val mSeed = G.emKmeansPP data 2 2147483647
+  val () = checkRealTol 1E~6 "weights sum to 1" (1.0, List.foldl op+ 0.0 (#weights mSeed))
 in Harness.run () end end
